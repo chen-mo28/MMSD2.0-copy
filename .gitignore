@@ -1,1 +1,39 @@
-.idea
+.idea/
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Virtual environments
+.venv/
+venv/
+env/
+*.egg-info/
+
+# System files
+.DS_Store
+Thumbs.db
+
+# Training logs / outputs
+output_dir/
+outputs/
+runs/
+logs/
+wandb/
+checkpoints/
+
+# Model weights
+*.pt
+bert_model/
+clip_model/
+*.pth
+*.ckpt
+*.bin
+*.safetensors
+
+# Dataset images
+data/dataset_image/

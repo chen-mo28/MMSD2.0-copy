@@ -14,6 +14,23 @@ logging.basicConfig(format='%(asctime)s - %(levelname)s - %(name)s -   %(message
 logger = logging.getLogger(__name__)
 
 
+def _unwrap_model(model):
+    return model.module if hasattr(model, "module") else model
+
+
+def _set_mib_weight(model, weight):
+    model_to_update = _unwrap_model(model)
+    if hasattr(model_to_update, "set_mib_weight"):
+        model_to_update.set_mib_weight(weight)
+
+
+def _get_mib_stats(model):
+    model_to_read = _unwrap_model(model)
+    if hasattr(model_to_read, "get_mib_stats"):
+        return model_to_read.get_mib_stats()
+    return {}
+
+
 def train(args, model, device, train_data, dev_data, test_data, processor):
     if not os.path.exists(args.output_dir):
         os.mkdir(args.output_dir)
@@ -65,9 +82,13 @@ def train(args, model, device, train_data, dev_data, test_data, processor):
 
 
     max_acc = 0.
+    global_step = 0
+    mib_warmup_steps = int(total_steps * getattr(args, 'mib_warmup_ratio', 0.0))
     for i_epoch in trange(0, int(args.num_train_epochs), desc="Epoch", disable=False):
         sum_loss = 0.
         sum_step = 0
+        mib_metric_sums = {}
+        mib_metric_steps = 0
 
         iter_bar = tqdm(train_loader, desc="Iter (loss=X.XXX)", disable=False)
         model.train()
@@ -78,9 +99,21 @@ def train(args, model, device, train_data, dev_data, test_data, processor):
                 inputs = processor(text=text_list, images=image_list, padding='max_length', truncation=True, max_length=args.max_len, return_tensors="pt").to(device)
                 labels = torch.tensor(label_list).to(device)
 
+            if getattr(args, 'mib_mode', 'none') != 'none':
+                if mib_warmup_steps > 0:
+                    mib_weight = min(1.0, float(global_step + 1) / float(mib_warmup_steps))
+                else:
+                    mib_weight = 1.0
+                _set_mib_weight(model, mib_weight)
+
             loss, score = model(inputs,labels=labels)
             sum_loss += loss.item()
             sum_step += 1
+            mib_stats = _get_mib_stats(model)
+            if mib_stats:
+                mib_metric_steps += 1
+                for key, value in mib_stats.items():
+                    mib_metric_sums[key] = mib_metric_sums.get(key, 0.0) + value.detach().float().item()
 
             iter_bar.set_description("Iter (loss=%5.3f)" % loss.item())
             loss.backward()
@@ -88,8 +121,14 @@ def train(args, model, device, train_data, dev_data, test_data, processor):
             if args.optimizer_name == 'adam':
                 scheduler.step() 
             optimizer.zero_grad()
+            global_step += 1
 
-        wandb.log({'train_loss': sum_loss/sum_step})
+        train_log = {'train_loss': sum_loss/sum_step}
+        if mib_metric_steps > 0:
+            for key, value in mib_metric_sums.items():
+                train_log['train_' + key] = value / mib_metric_steps
+        wandb.log(train_log)
+        _set_mib_weight(model, 1.0)
         dev_acc, dev_f1 ,dev_precision,dev_recall = evaluate_acc_f1(args, model, device, dev_data, processor, mode='dev')
         wandb.log({'dev_acc': dev_acc, 'dev_f1': dev_f1, 'dev_precision': dev_precision, 'dev_recall': dev_recall})
         logging.info("i_epoch is {}, dev_acc is {}, dev_f1 is {}, dev_precision is {}, dev_recall is {}".format(i_epoch, dev_acc, dev_f1, dev_precision, dev_recall))

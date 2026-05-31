@@ -36,6 +36,14 @@ def set_args():
     parser.add_argument('--weight_decay', default=0.05, type=float, help='weight decay')
     parser.add_argument('--warmup_proportion', default=0.2, type=float, help='warm up proportion')
     parser.add_argument('--dropout_rate', default=0.1, type=float, help='dropout rate')
+    parser.add_argument('--mib_mode', default='none', choices=['none', 'fuse', 'multiview', 'emib', 'lmib', 'cmib'],
+                        help='information bottleneck mode')
+    parser.add_argument('--mib_dim', default=64, type=int, help='latent dimension for information bottleneck')
+    parser.add_argument('--mib_beta', default=1e-5, type=float, help='weight of information bottleneck KL loss')
+    parser.add_argument('--mib_loss_weight', default=0.1, type=float, help='weight of the whole information bottleneck branch')
+    parser.add_argument('--mib_aux_weight', default=0.2, type=float, help='weight of unimodal auxiliary bottleneck losses')
+    parser.add_argument('--mib_score_weight', default=0.0, type=float, help='weight of MIB prediction branch in final score')
+    parser.add_argument('--mib_warmup_ratio', default=0.1, type=float, help='ratio of training steps used to warm up MIB loss')
     parser.add_argument('--output_dir', default='../output_dir/', type=str, help='the output path')
     parser.add_argument('--limit', default=None, type=int, help='the limited number of training examples')
     parser.add_argument('--seed', type=int, default=42, help='random seed')
@@ -73,7 +81,7 @@ def main():
     test_data = MyDataset(mode='test', text_name=args.text_name, limit=None)
 
     if args.model == 'MV_CLIP':
-        processor = CLIPProcessor.from_pretrained("openai/clip-vit-base-patch32")
+        processor = CLIPProcessor.from_pretrained("../clip_model")
         model = MV_CLIP(args)
     else:
         raise RuntimeError('Error model name!')

@@ -1,5 +1,5 @@
 import os
-from model import CLIPClassificationModel_transformer
+from model import MV_CLIP
 from transformers import CLIPProcessor
 from torch.utils.data import DataLoader
 import torch
@@ -76,6 +76,14 @@ def set_args():
     parser.add_argument('--text_name', default='text_json_final', type=str, help='the text data folder name')
     parser.add_argument('--layers', default=3, type=int, help='number of layers of transformers')
     parser.add_argument('--simple_linear', default=False, type=bool, help='linear implementation choice')
+    parser.add_argument('--mib_mode', default='none', choices=['none', 'fuse', 'multiview', 'emib', 'lmib', 'cmib'],
+                        help='information bottleneck mode used by the checkpoint')
+    parser.add_argument('--mib_dim', default=64, type=int, help='latent dimension for information bottleneck')
+    parser.add_argument('--mib_beta', default=1e-5, type=float, help='weight of information bottleneck KL loss')
+    parser.add_argument('--mib_loss_weight', default=0.1, type=float, help='weight of the whole information bottleneck branch')
+    parser.add_argument('--mib_aux_weight', default=0.2, type=float, help='weight of unimodal auxiliary bottleneck losses')
+    parser.add_argument('--mib_score_weight', default=0.0, type=float, help='weight of MIB prediction branch in final score')
+    parser.add_argument('--mib_warmup_ratio', default=0.1, type=float, help='ratio of training steps used to warm up MIB loss')
     return parser.parse_args()
 
 
@@ -85,8 +93,8 @@ def main():
     os.environ["CUDA_VISIBLE_DEVICES"] = args.device
     device = torch.device("cuda" if torch.cuda.is_available() and int(args.device) >= 0 else "cpu")
 
-    processor = CLIPProcessor.from_pretrained("openai/clip-vit-base-patch32")
-    model = CLIPClassificationModel_transformer(args)
+    processor = CLIPProcessor.from_pretrained("../clip_model")
+    model = MV_CLIP(args)
 
     test_data = MyDataset(mode='test', text_name=args.text_name, limit=None)
 
